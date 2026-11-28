@@ -102,6 +102,7 @@ a { color: inherit; text-decoration: none; }
   max-width: 34ch;
   margin: 0 0 var(--s-5);
   font-weight: 400;
+  text-wrap: pretty;
 }
 
 
@@ -530,6 +531,65 @@ a { color: inherit; text-decoration: none; }
 }
 .js .contact-row.in .contact-icons li { opacity: 1; transform: none; }
 
+/* ---------- effects on trial (switched on and off at the top of script.js) ---------- */
+/* one dot shape for the page: a fixed canvas under the content, the artworks are its stops */
+.field {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+.field-on .field { display: block; }
+.field-on .art canvas { visibility: hidden; }
+/* Selected work is the sheet of paper the shape slides under, and these two rules are its
+   edges. They run edge to edge, so the cut through the shape always sits on a line. */
+.field-on #work .section-head::before,
+.field-on #toolkit .section-head::before {
+  left: calc(50% - 50vw);
+  right: calc(50% - 50vw);
+}
+/* the hero artwork is only a placeholder now; keep it still so its spot can be measured */
+.field-on .art-hero.reveal { transform: none; transition: none; }
+/* the shape arrives with the same timing the hero artwork had */
+.js .field {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 1s var(--ease) 720ms, transform 1s var(--ease) 720ms;
+}
+.js .ready .field { opacity: 1; transform: none; }
+
+/* the screenshot printed in dots; colour comes through the dots under the cursor, so the
+   image itself stays grey on hover */
+.fx-shot .project-media { position: relative; }
+.shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: transform 1.2s var(--ease);
+}
+.fx-shot .project-media:hover .shot { transform: scale(1.025); }
+.fx-shot .project-media:hover img { filter: grayscale(1) contrast(1.02); }
+/* the printing replaces the top-down uncover */
+.js.fx-shot .project .project-media { clip-path: none; transition: opacity 0.4s var(--ease); }
+/* hidden until it scrolls in: not clickable, and hidden at once rather than fading out */
+.js.fx-shot .project:not(.in) .project-media { opacity: 0; pointer-events: none; transition: none; }
+.js.fx-shot .project:not(.in) .project-media img { transform: none; }
+.js.fx-shot .project-media img {
+  opacity: 0;
+  transition: opacity 0.5s var(--ease), transform 1.2s var(--ease), filter 0.8s var(--ease);
+}
+.js.fx-shot .project-media.built img { opacity: 1; }
+
+@media print {
+  .field { display: none !important; }
+  .field-on .art canvas { visibility: visible; }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 920px) {
   .hero-grid,
@@ -577,4 +637,8 @@ a { color: inherit; text-decoration: none; }
   .js .project .project-media img,
   .js .contact-icons li { opacity: 1; transform: none; }
   .js .project .project-media { clip-path: none; }
+  .js.fx-shot .project:not(.in) .project-media { opacity: 1; pointer-events: auto; }
+  .js.fx-shot .project-media img { opacity: 1; }
+  /* the image does not zoom on hover here, so the colour dots over it must not either */
+  .fx-shot .project-media:hover .shot { transform: none; }
 }
