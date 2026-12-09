@@ -7,13 +7,31 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23111110'/%3E%3Cpath fill='%23f6f6f4' d='M4 1h2v2H4zM7 1h2v2H7zM10 1h2v2h-2zM13 4h2v2h-2zM4 7h2v2H4zM7 7h2v2H7zM10 7h2v2h-2zM13 7h2v2h-2zM1 10h2v2H1zM13 10h2v2h-2zM4 13h2v2H4zM7 13h2v2H7zM10 13h2v2h-2zM13 13h2v2h-2z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
-<style>.nf{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:32px}.nf .h2,.nf .lede{margin:0}</style>
+<!-- on trial: the dot sheet that came apart (404.js). ?classic shows the plain page. -->
+<script>if (!new URLSearchParams(location.search).has("classic")) document.documentElement.classList.add("lost-on");</script>
+<style>
+.nf{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:32px}
+.nf .h2,.nf .lede{margin:0}
+/* the plain page: the three lines in one column */
+.nf-copy{display:contents}
+.nf-art{display:none}
+/* the sheet that came apart: the lines on the left, the dots on the right */
+.lost-on .nf{display:grid;grid-template-columns:5fr 7fr;align-items:center;gap:var(--s-6)}
+.lost-on .nf-copy{display:flex;flex-direction:column;align-items:flex-start;gap:32px}
+.lost-on .nf-art{display:block;aspect-ratio:1/1;touch-action:none}
+.nf-art canvas{width:100%;height:100%}
+@media (max-width:920px){.lost-on .nf{grid-template-columns:1fr;align-content:center;gap:var(--s-4);padding-top:var(--s-6);padding-bottom:var(--s-6)}}
+</style>
 </head>
 <body>
 <main class="wrap nf">
-  <h1 class="h2">Page not found</h1>
-  <p class="lede">This page does not exist, or it has moved.</p>
-  <a class="btn" href="/"><span>Back to home</span></a>
+  <div class="nf-copy">
+    <h1 class="h2">Page not found</h1>
+    <p class="lede">This page does not exist, or it has moved.</p>
+    <a class="btn" href="/"><span>Back to home</span></a>
+  </div>
+  <div class="nf-art" aria-hidden="true"><canvas></canvas></div>
 </main>
+<script src="/404.js" defer></script>
 </body>
 </html>

@@ -658,6 +658,15 @@ a { color: inherit; text-decoration: none; }
 }
 .js.fx-shot .project-media.built img { opacity: 1; }
 
+/* the dot shapes can be grabbed and turned: an open hand over one, a closed hand while it
+   turns, and no text gets selected on the way */
+.spin-over { cursor: grab; }
+.spin-held,
+.spin-held * { cursor: grabbing !important; }
+.spin-held { -webkit-user-select: none; user-select: none; }
+/* a finger can turn the hero shape: sideways drags reach the script, up and down still scroll */
+.spin-on .art-hero { pointer-events: auto; touch-action: pan-y pinch-zoom; }
+
 @media print {
   .field { display: none !important; }
   .field-on .art canvas { visibility: visible; }

@@ -8,9 +8,11 @@
             rolls up into the ring, then the ring closes into the ball. Wide screens only.
      shot:  the project screenshot prints itself in dots when it scrolls in, and colour
             shows through dots under the cursor.
-     To compare, add ?classic to the URL (?classic=morph or ?classic=shot turns off just one).
-     To switch back for good, set the effect to false here. */
-  const TRIAL = { morph: true, shot: true };
+     spin:  a dot shape can be grabbed. Drag across it to turn it, up or down to tip it; let
+            go mid-drag and it keeps turning, then slows back to its own pace.
+     To compare, add ?classic to the URL (?classic=morph, ?classic=shot or ?classic=spin turns
+     off just that one). To switch back for good, set the effect to false here. */
+  const TRIAL = { morph: true, shot: true, spin: true };
   // ?classic=morph,shot switches off the effects it names; ?classic with no known name, all of them
   const query = new URLSearchParams(location.search);
   const named = query.getAll("classic").join(",").toLowerCase().split(/[\s,]+/).filter((n) => Object.hasOwn(TRIAL, n));
@@ -159,8 +161,8 @@
   // grey range of the dots, far to near
   const FULL = [0.06, 0.78];
   const SOFT = [0.6, 0.86];
-  const TILT_COS = Math.cos(0.45);
-  const TILT_SIN = Math.sin(0.45);
+  const TILT = 0.45;                    // how far the shapes lean towards you, radians
+  const PACE = reduceMotion ? 0 : 0.32; // how fast they turn on their own, radians a second
 
   // One shared pointer. Dots light up only near the cursor and cool down behind it.
   const pointer = { x: -9999, y: -9999 };
@@ -186,12 +188,50 @@
   const makeDots = (N) => ({
     N,
     heat: new Float32Array(N * N),
-    pts: Array.from({ length: N * N }, () => [0, 0, 0, 0]),
+    // x, y, depth and heat of each dot as last drawn; off the canvas until the first frame
+    pts: Array.from({ length: N * N }, () => [-1e6, -1e6, 0, 0]),
   });
 
-  // Draws one dot shape, fitted to the square `box` (canvas pixels). (mx, my) is the pointer
-  // in the same pixels; dots near it heat up and keep their heat between frames.
-  function paintDots(ctx, dots, fn, box, mx, my, tone, t, angle, dt) {
+  // How a shape is turned: `angle` round its upright axis, `tilt` towards the viewer. Left
+  // alone it turns at PACE. A fling (see drag to spin) sets `spin` faster and it slows back
+  // to PACE; a tip springs back to TILT.
+  const makeTurn = (angle) => ({ angle, tilt: TILT, spin: PACE, lean: 0, held: false });
+  function coast(turn, dt) {
+    if (turn.held) return;
+    turn.spin += (PACE - turn.spin) * (1 - Math.exp(-dt * 1.1));
+    turn.angle += turn.spin * dt;
+    // the tip is a damped spring, so it settles with a small overshoot. With reduced motion
+    // a shape stays where it was left.
+    if (turn.tilt !== TILT && !reduceMotion) {
+      turn.lean += (-(turn.tilt - TILT) * 32 - turn.lean * 7.5) * dt;
+      turn.tilt += turn.lean * dt;
+      if (Math.abs(turn.tilt - TILT) < 1e-4 && Math.abs(turn.lean) < 1e-3) {
+        turn.tilt = TILT;
+        turn.lean = 0;
+      }
+    }
+  }
+
+  // The shapes that can be grabbed, each as { turn, live(), size(), reach(x, y) }: its turn,
+  // whether it is being drawn, the size of its square, and how far a point on screen is from
+  // its nearest dot.
+  const spinners = [];
+  // how far (CSS pixels) (x, y) is from the nearest dot drawn last frame, skipping dots
+  // that `hidden(y)` says are covered
+  const reach = (dots, x, y, hidden) => {
+    let best = Infinity;
+    for (const q of dots.pts) {
+      if (hidden && hidden(q[1])) continue;
+      const d = (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y);
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  };
+
+  // Draws one dot shape, fitted to the square `box` (canvas pixels) and turned by `turn`.
+  // (mx, my) is the pointer in the same pixels; dots near it heat up and keep their heat
+  // between frames.
+  function paintDots(ctx, dots, fn, box, mx, my, tone, t, turn, dt) {
     const { N, heat, pts } = dots;
     const S = box.size;
     const radius = Math.max(64, S * 0.17);
@@ -210,8 +250,10 @@
     const s = S * 0.34;
     const cx = box.x + S / 2;
     const cy = box.y + S / 2;
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
+    const cosA = Math.cos(turn.angle);
+    const sinA = Math.sin(turn.angle);
+    const cosT = Math.cos(turn.tilt);
+    const sinT = Math.sin(turn.tilt);
     const cell = (s * 2.1) / N;
     const [toneLo, toneHi] = tone;
 
@@ -224,8 +266,8 @@
         const x = P[0], y = P[1], z = P[2];
         const x1 = x * cosA + z * sinA;
         const z1 = -x * sinA + z * cosA;
-        const y2 = y * TILT_COS - z1 * TILT_SIN;
-        const z2 = y * TILT_SIN + z1 * TILT_COS;
+        const y2 = y * cosT - z1 * sinT;
+        const z2 = y * sinT + z1 * cosT;
         const p = 1 / (1 + z2 * 0.28);
         const px = cx + x1 * s * p;
         const py = cy + y2 * s * p;
@@ -274,8 +316,8 @@
     const tone = host.dataset.tone === "soft" ? SOFT : FULL;
     const dots = makeDots(Math.min(Number(host.dataset.n) || 48, window.innerWidth < 620 ? 38 : 999));
     const seed = Math.random() * 10;
+    const turn = makeTurn(seed);
     let W = 0, H = 0;
-    let angle = seed;
     let last = 0;
     let running = false;
     let raf = 0;
@@ -296,13 +338,13 @@
       const dt = Math.min(0.05, (now - (last || now)) / 1000);
       last = now;
       const t = reduceMotion ? seed : now / 1000 + seed;
-      angle += dt * (reduceMotion ? 0 : 0.32);
+      coast(turn, dt);
 
       freshFrame(canvas, ctx, W);
       const rect = canvas.getBoundingClientRect();
       const m = Math.min(W, H);
       const box = { x: (W - m) / 2, y: (H - m) / 2, size: m };
-      paintDots(ctx, dots, fn, box, pointer.x - rect.left, pointer.y - rect.top, tone, t, angle, dt);
+      paintDots(ctx, dots, fn, box, pointer.x - rect.left, pointer.y - rect.top, tone, t, turn, dt);
     };
     const frame = (now) => {
       if (!running) return;
@@ -331,6 +373,16 @@
       }),
       { threshold: 0 }
     ).observe(host);
+
+    spinners.push({
+      turn,
+      live: () => running,
+      size: () => Math.min(W, H),
+      reach(x, y) {
+        const r = canvas.getBoundingClientRect();
+        return reach(dots, x - r.left, y - r.top);
+      },
+    });
 
     // the travelling shape takes over from the artworks on wide screens
     return {
@@ -420,16 +472,18 @@
     const ctx = canvas.getContext("2d");
     const dots = makeDots(Math.max(...hosts.map((h) => Number(h.dataset.n) || 48)));
     const seed = Math.random() * 10;
+    const turn = makeTurn(seed);
     let k = 0;
     const fn = (u, v, t) => morph(u, v, t, k);
     let W = 0, H = 0;
-    let angle = seed;
     let last = 0;
     let running = false;
     let raf = 0;
     let stops = [];   // the artworks' squares, in page pixels
     let at = [];      // the scroll position where the shape sits on each stop
     let cover = null; // [top, bottom] of the paper it slides under, in page pixels
+    let drawn = null; // last frame: the shape's size and the band of screen the paper hid,
+                      // or null when the shape was off screen or all under the paper
 
     const measure = () => {
       const w = canvas.clientWidth;
@@ -480,7 +534,7 @@
       const dt = Math.min(0.05, (now - (last || now)) / 1000);
       last = now;
       const t = now / 1000 + seed;
-      angle += dt * 0.32;
+      coast(turn, dt);
       freshFrame(canvas, ctx, W);
 
       const s = window.scrollY;
@@ -492,23 +546,26 @@
       if (away || (box.y >= top && box.y + box.size <= bottom)) {
         // off screen or all under the paper: drop any glow, so none flashes up when it returns
         dots.heat.fill(0);
+        drawn = null;
         return;
       }
 
       const e = Math.min(1, k); // full tone on the sheet, soft from the ring on
       const tone = [FULL[0] + (SOFT[0] - FULL[0]) * e, FULL[1] + (SOFT[1] - FULL[1]) * e];
+      const paper = top < H && bottom > 0;
       ctx.save();
       try {
-        if (top < H && bottom > 0) {
+        if (paper) {
           ctx.beginPath();
           ctx.rect(0, 0, W, Math.max(0, top));
           ctx.rect(0, bottom, W, Math.max(0, H - bottom));
           ctx.clip();
         }
-        paintDots(ctx, dots, fn, box, pointer.x, pointer.y, tone, t, angle, dt);
+        paintDots(ctx, dots, fn, box, pointer.x, pointer.y, tone, t, turn, dt);
       } finally {
         ctx.restore(); // a clip left behind would stop later frames from clearing
       }
+      drawn = { size: box.size, top: paper ? top : 0, bottom: paper ? bottom : 0 };
     };
 
     const frame = (now) => {
@@ -527,6 +584,14 @@
     window.addEventListener("load", refit);
     new ResizeObserver(refit).observe(document.body);
     if (document.fonts) document.fonts.ready.then(refit);
+
+    spinners.push({
+      turn,
+      live: () => running && drawn !== null,
+      size: () => (drawn ? drawn.size : 0),
+      // dots under the paper can't be seen, so they can't be grabbed
+      reach: (x, y) => reach(dots, x, y, (py) => py > drawn.top && py < drawn.bottom),
+    });
 
     return {
       start() {
@@ -563,6 +628,123 @@
       apply();
       window.addEventListener("beforeprint", () => arts.forEach((art) => art.paintOnce()));
     }
+  }
+
+  /* ---------- drag to spin (trial: spin) ---------- */
+  // A press near a dot grabs its shape: drag across to turn it, up or down to tip it. While
+  // held it follows the hand; let go mid-drag and it keeps the speed of the throw (see coast).
+  // Only a press on the page's background counts, never one on text, links, the nav or the
+  // capability cells. A finger can only turn the hero shape, whose area passes sideways drags
+  // to here and keeps up-and-down ones for scrolling (see styles.css).
+  if (trying("spin")) {
+    const GRAB = 28;                             // how near a dot a press must land, CSS px
+    const SLOP = { mouse: 3, pen: 4, touch: 8 }; // how far a press moves before it drags
+    const MAX_SPIN = 12;                         // fastest throw, radians a second
+    const MAX_LEAN = 6;
+    const TIP = [-0.35, 1.35];                   // how far a shape can be tipped, radians
+    const CONTENT = "a, button, input, textarea, select, label, summary, p, h1, h2, h3, li, img, .caps, .nav, .project";
+    const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+    const onBackground = (el) => !(el instanceof Element) || !el.closest(CONTENT);
+    // the shape with a dot nearest (x, y), if one is near enough
+    const grabbable = (x, y) => {
+      let best = null;
+      let near = GRAB;
+      for (const s of spinners) {
+        if (!s.live()) continue;
+        const d = s.reach(x, y);
+        if (d < near) {
+          near = d;
+          best = s;
+        }
+      }
+      return best;
+    };
+
+    root.classList.add("spin-on");
+    let press = null; // a press on a shape; it becomes a drag once it moves past SLOP
+
+    // an open hand over a shape that can be grabbed
+    let mouse = null;
+    let queued = false;
+    const hover = () => {
+      queued = false;
+      const over = !press && mouse &&
+        onBackground(document.elementFromPoint(mouse.x, mouse.y)) && grabbable(mouse.x, mouse.y);
+      root.classList.toggle("spin-over", !!over);
+    };
+    const queueHover = () => {
+      if (queued || !mouse) return;
+      queued = true;
+      requestAnimationFrame(hover);
+    };
+
+    window.addEventListener("pointerdown", (e) => {
+      if (press || !e.isPrimary || e.button !== 0 || !onBackground(e.target)) return;
+      const s = grabbable(e.clientX, e.clientY);
+      if (!s) return;
+      if (e.pointerType === "mouse") e.preventDefault(); // no text selection
+      press = { s, id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, held: false, per: 0, trail: [] };
+      try {
+        e.target.setPointerCapture(e.pointerId); // keep the drag when the hand leaves the window
+      } catch {}
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse") {
+        mouse = { x: e.clientX, y: e.clientY };
+        queueHover();
+      }
+      if (!press || e.pointerId !== press.id) return;
+      const dx = e.clientX - press.x;
+      const dy = e.clientY - press.y;
+      const turn = press.s.turn;
+      if (!press.held) {
+        if (Math.hypot(dx, dy) < (SLOP[press.type] || 4)) return;
+        press.held = turn.held = true;
+        // radians per pixel, so the dots under the hand keep up with it
+        press.per = 1 / Math.max(60, press.s.size() * 0.34);
+        root.classList.add("spin-held");
+      } else {
+        turn.angle += dx * press.per;
+        turn.tilt = clamp(turn.tilt - dy * press.per, TIP[0], TIP[1]);
+      }
+      press.x = e.clientX;
+      press.y = e.clientY;
+      // the last 100 ms of the drag, to measure the throw
+      press.trail.push([e.timeStamp, e.clientX, e.clientY]);
+      while (press.trail.length > 2 && e.timeStamp - press.trail[0][0] > 100) press.trail.shift();
+    }, { passive: true });
+
+    const release = (e, thrown) => {
+      if (!press || (e && e.pointerId !== press.id)) return;
+      const { s, held, per, trail } = press;
+      press = null;
+      root.classList.remove("spin-held");
+      queueHover();
+      if (!held) return;
+      const turn = s.turn;
+      turn.held = false;
+      turn.spin = 0; // eases back up to PACE
+      turn.lean = 0;
+      // the hand's speed over its last 100 ms, unless it stopped before letting go
+      const end = trail[trail.length - 1];
+      if (thrown && !reduceMotion && trail.length > 1 && e.timeStamp - end[0] < 80) {
+        const [t0, x0, y0] = trail[0];
+        const span = (end[0] - t0) / 1000;
+        if (span > 0) {
+          turn.spin = clamp(((end[1] - x0) / span) * per, -MAX_SPIN, MAX_SPIN);
+          turn.lean = clamp((-(end[2] - y0) / span) * per, -MAX_LEAN, MAX_LEAN);
+        }
+      }
+    };
+    window.addEventListener("pointerup", (e) => release(e, true));
+    window.addEventListener("pointercancel", (e) => release(e, false));
+    window.addEventListener("blur", () => release(null, false));
+    window.addEventListener("scroll", queueHover, { passive: true });
+    root.addEventListener("pointerleave", () => {
+      mouse = null;
+      root.classList.remove("spin-over");
+    });
   }
 
   /* ---------- the project screenshot in dots (trial: shot) ---------- */
