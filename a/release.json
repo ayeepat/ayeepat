@@ -1,3 +1,16 @@
 {
-  "channel": "pending"
+  "channel": "stable",
+  "version": "2.6.0",
+  "zip": {
+    "sha256": "def2ef2f155be3498cb680572784d77878af492f3b85e9b891f4439dca8efd41",
+    "size": 147557
+  },
+  "bundle": {
+    "sha256": "8b0f918626f254b014d4851fe03f5ab683c7a7549a21f0e3710e096df2ce8ce6",
+    "size": 194946
+  },
+  "exe": {
+    "sha256": "b5c3758c22096986b9f5bd179f0cc3c6c9c17b48952580146e077fa06621c983",
+    "size": 51808026
+  }
 }
