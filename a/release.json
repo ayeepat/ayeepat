@@ -1,16 +1,16 @@
 {
   "channel": "stable",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "zip": {
-    "sha256": "def2ef2f155be3498cb680572784d77878af492f3b85e9b891f4439dca8efd41",
-    "size": 147557
+    "sha256": "4761aa1f9ba80888415eeae7f029a1a42e94f88b3e62f69c96d9a868e3b2912f",
+    "size": 149756
   },
   "bundle": {
-    "sha256": "8b0f918626f254b014d4851fe03f5ab683c7a7549a21f0e3710e096df2ce8ce6",
-    "size": 194946
+    "sha256": "65691159ce5631c97368a5fddcb25c04c6684b128ec301221de04417ee611fc1",
+    "size": 197878
   },
   "exe": {
-    "sha256": "b5c3758c22096986b9f5bd179f0cc3c6c9c17b48952580146e077fa06621c983",
-    "size": 51808026
+    "sha256": "769557748a853a55e7eca5ba3f27d1e7d9a40765532daf8d98543a601ecf1968",
+    "size": 51808701
   }
 }
