@@ -37,10 +37,8 @@ export function blocked(env) {
 export function methods(env, release, picker) {
   if (blocked(env) || !release) return [];
   const list=[];
-  if (release.crx && (isYa(env.browser) || (env.browser==='chrome' && isLinux(env.os)))) list.push('crx');
-  if (release.exe && env.os==='windows' && env.browser==='chrome' && env.arch==='x64') list.push('exe');
-  if (picker && release.bundle) list.push('folder');
   if (release.zip) list.push('zip');
+  if (picker && release.bundle) list.push('folder');
   return list;
 }
 export function manager(browser,method) {
@@ -80,10 +78,45 @@ export async function verifyFolder(bytes,release) {
   if (m.version!==release.version) bad();
   return files;
 }
-export async function prepareFolder(folder,files) {
-  // Never merge into an existing tree, and write manifest last so partial output isn't loadable.
-  for await (const _ of folder.keys()) throw Error('Папка не пуста. Создайте отдельную пустую папку TestPad Pocket и выберите её.');
+const innerNames = runtime.slice(1).map(path=>path.split('/')[1]);
+const occupied = (hint='Создайте новую папку TestPad Pocket и выберите её. Удалять файлы не нужно.') => {
+  throw Error('Папка не пуста. '+hint);
+};
+async function listing(dir) {
+  const names = new Set();
+  for await (const name of dir.keys()) {
+    names.add(name);
+    if (names.size > innerNames.length) occupied();
+  }
+  return names;
+}
+const matches = (names,expected) => names.size===expected.length && expected.every(n=>names.has(n));
+async function sameFile(handle,expected) {
+  const file=await handle.getFile();
+  if (file.size!==expected.byteLength) return false;
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  return bytes.length===expected.length && bytes.every((v,i)=>v===expected[i]);
+}
+export async function prepareFolder(folder,files,allowCreate=true) {
+  // Never merge or overwrite. A complete copy of this exact release can be used as-is.
   if (files.size!==runtime.length || runtime.some(name=>!files.has(name))) bad();
+  const names=await listing(folder);
+  if (names.size) {
+    if (matches(names,innerNames))
+      occupied('Похоже, это вложенная папка extension. Выберите папку на уровень выше, где лежит manifest.json.');
+    if (matches(names,['extension'])) occupied('Нет manifest.json. Не подключайте эту папку. Выберите новую пустую папку или скачайте ZIP.');
+    if (!matches(names,['manifest.json','extension'])) occupied();
+    const inner=await folder.getDirectoryHandle('extension');
+    if (!matches(await listing(inner),innerNames)) occupied();
+    for (const path of runtime) {
+      const parent=path==='manifest.json'?folder:inner;
+      if (!await sameFile(await parent.getFileHandle(path.split('/').pop()),files.get(path)))
+        occupied('Файлы отличаются от текущей версии. Выберите новую пустую папку. Старую не удаляйте.');
+    }
+    return true;
+  }
+  if (!allowCreate) occupied('Файлы исчезли. Выберите папку повторно или скачайте ZIP.');
+  // Write manifest last so interrupted output is not loadable.
   const extension = await folder.getDirectoryHandle('extension',{create:true});
   for (const path of [...runtime.slice(1),'manifest.json']) {
     const parent = path==='manifest.json' ? folder : extension;
@@ -93,8 +126,35 @@ export async function prepareFolder(folder,files) {
     const stream=await file.createWritable({keepExistingData:false});
     try { await stream.write(files.get(path)); await stream.close(); }
     catch(e) { await stream.abort().catch(()=>{}); throw e; }
-    const verified = new Uint8Array(await (await file.getFile()).arrayBuffer());
-    const src=files.get(path);
-    if (verified.length!==src.length || verified.some((v,i)=>v!==src[i])) bad();
+    if (!await sameFile(file,files.get(path))) bad();
   }
+  return false;
+}
+
+// After an explicit picker grant, create a dedicated child with a fresh name.
+// No entry in the chosen parent is ever overwritten, removed or repurposed.
+export async function prepareInParent(parent,files) {
+  const current=await parent.getFileHandle('manifest.json').catch(e=>{
+    if (e.name!=='NotFoundError') throw e;
+    return null;
+  });
+  if (current) return {folder:parent,reused:await prepareFolder(parent,files,false)};
+  if (parent.name.toLowerCase()==='extension' && matches(await listing(parent),innerNames))
+    occupied('Это вложенная папка extension. Выберите папку на уровень выше, где лежит manifest.json.');
+  if (/^TestPad Pocket-[a-f0-9]{12}$/i.test(parent.name))
+    occupied('Эта папка подготовлена не полностью. Выберите другое место или скачайте ZIP.');
+  for (let attempt=0;attempt<4;attempt++) {
+    const name='TestPad Pocket-'+crypto.randomUUID().replaceAll('-','').slice(0,12);
+    try {
+      await parent.getDirectoryHandle(name);
+      continue;
+    } catch (e) {
+      if (e.name==='TypeMismatchError') continue;
+      if (e.name!=='NotFoundError') throw e;
+    }
+    const folder=await parent.getDirectoryHandle(name,{create:true});
+    const reused=await prepareFolder(folder,files);
+    return {folder,reused};
+  }
+  throw Error('Не удалось создать новую папку.');
 }
