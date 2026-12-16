@@ -1,0 +1,34 @@
+name: TestPad download helpers
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/testpad/**', '.github/workflows/testpad.yml', 'a/release.json']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the standalone Explorer helper
+        shell: pwsh
+        run: |
+          $release = Get-Content a/release.json -Raw | ConvertFrom-Json
+          Invoke-WebRequest "https://github.com/ayeepat/testpad-pocket/releases/download/v$($release.version)/TestPad.zip" -OutFile TestPad.zip
+          node tools/testpad/verify.mjs
+          if ($LASTEXITCODE) { throw 'Invalid release' }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /resource:TestPad.zip,TestPad.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /out:TestPad-Prepare.exe tools/testpad/Prepare.cs
+          if ($LASTEXITCODE) { throw 'Compile error' }
+          1..2 | ForEach-Object {
+            $p = Start-Process .\TestPad-Prepare.exe -ArgumentList '--test' -PassThru -Wait
+            if ($p.ExitCode) { throw 'Extraction failed' }
+          }
+          $dirs = @(Get-ChildItem -Path "$env:LOCALAPPDATA\TestPad Pocket-*" -Directory)
+          if ($dirs.Count -ne 2) { throw 'Expected two independent installs' }
+          node tools/testpad/verify.mjs $dirs[0].FullName $dirs[1].FullName
+          if ($LASTEXITCODE) { throw 'Incorrect files' }
+          Compress-Archive TestPad-Prepare.exe TestPad-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TestPad-Windows
+          path: TestPad-Windows.zip
