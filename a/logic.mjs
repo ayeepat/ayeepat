@@ -5,18 +5,19 @@ export const assets = {zip:'TestPad.zip', crx:'TestPad.crx', exe:'TestPad-Setup.
 export const isLinux = id => Object.hasOwn(systems,id) && !['windows','mac','other'].includes(id);
 export const isYa = id => ['yandex','corporate'].includes(id);
 export function detect(ua = '', hints = {}, touch = 0) {
-  const mobile = !!hints.mobile || /Android|iPhone|iPad|Mobile|Windows Phone/i.test(ua) || (/Macintosh/.test(ua) && touch>1);
-  const os = /Windows/i.test(ua) ? 'windows' : /CrOS/.test(ua) ? 'other' :
-    /Linux/i.test(ua) ? 'linux' : /Macintosh|Mac OS X/.test(ua) ? 'mac' : 'other';
+  const mobile = !!hints.mobile || /Android|iOS/i.test(hints.platform) || /Android|iPhone|iPad|Mobile|Windows Phone/i.test(ua) || (/Macintosh/.test(ua) && touch>1);
+  const platform = hints.platform || ua;
+  const os = /Windows/i.test(platform) ? 'windows' : /CrOS|Chrome OS/i.test(platform) ? 'other' :
+    /Linux/i.test(platform) ? 'linux' : /Macintosh|Mac OS X|macOS/i.test(platform) ? 'mac' : 'other';
   const nt = /Windows NT ([\d.]+)/.exec(ua)?.[1];
-  const brands = hints.brands || [];
+  const brands = Array.isArray(hints.brands) ? hints.brands : [];
   const engine = +(brands.find(b=>b.brand==='Chromium')?.version?.split('.')[0] ||
     /(?:Chrome|Chromium)\/(\d+)/.exec(ua)?.[1] || 0);
   const browser = (/YaBrowser\//.test(ua) || brands.some(b=>/Yandex|YaBrowser/.test(b.brand))) ? 'yandex'
     : /Edg\//.test(ua) || brands.some(b=>b.brand==='Microsoft Edge') ? 'edge'
     : /OPR\/|Vivaldi\/|SamsungBrowser\/|Firefox\/|UCBrowser\/|Brave\//.test(ua) ? 'other'
     : /Chromium\//.test(ua) || (brands.some(b=>b.brand==='Chromium') && !brands.some(b=>b.brand==='Google Chrome')) ? 'chromium'
-    : /\bChrome\//.test(ua) ? 'chrome' : 'other';
+    : /\bChrome\//.test(ua) || brands.some(b=>b.brand==='Google Chrome') ? 'chrome' : 'other';
   const version = (isYa(browser) ? /YaBrowser\/([\d.]+)/ : browser==='edge' ? /Edg\/([\d.]+)/ : /(?:Chrome|Chromium)\/([\d.]+)/).exec(ua)?.[1];
   const arch = hints.architecture==='arm' || /arm64|aarch64/i.test(ua) ? 'arm' :
     hints.architecture==='x86' && hints.bitness ? (hints.bitness==='64' || hints.wow64 ? 'x64' : 'x86') :
@@ -33,6 +34,11 @@ export function blocked(env) {
   if (!Object.hasOwn(names,env.browser) || env.browser==='other') return 'Откройте страницу в Chrome, Яндекс Браузере, Edge или Chromium.';
   if (!Object.hasOwn(systems,env.os) || env.os==='other') return 'Установка доступна на Windows, Linux и macOS. Проверьте выбранную систему.';
   return '';
+}
+export function desktop(env) {
+  if (env.os==='windows') return {system:'Windows',file:'TestPad-Prepare.exe',manager:'Проводник'};
+  if (env.os==='mac') return {system:'macOS',file:'TestPad-Prepare.command',manager:'Finder'};
+  if (isLinux(env.os)) return {system:'Linux',file:'TestPad-Prepare.sh',manager:'файловый менеджер'};
 }
 export function methods(env, release, picker) {
   if (blocked(env) || !release) return [];
