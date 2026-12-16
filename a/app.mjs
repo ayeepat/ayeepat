@@ -1,4 +1,4 @@
-import {helpers,version} from './setup.mjs?v=setup1';
+import {helpers,version} from './setup.mjs?v=2.6.1';
 import {checkBytes,desktop,assets,names,systems,detect,override,blocked,methods,manager,parseRelease,assetURL,verifyFolder,prepareInParent} from './logic.mjs?v=setup1';
 const $ = id => document.getElementById(id);
 let env,auto,release,active,pending=false;
