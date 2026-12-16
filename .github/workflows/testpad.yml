@@ -17,7 +17,7 @@ jobs:
           Invoke-WebRequest "https://github.com/ayeepat/testpad-pocket/releases/download/v$($release.version)/TestPad.zip" -OutFile TestPad.zip
           node tools/testpad/verify.mjs
           if ($LASTEXITCODE) { throw 'Invalid release' }
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /resource:TestPad.zip,TestPad.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /out:TestPad-Prepare.exe tools/testpad/Prepare.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /resource:TestPad.zip,TestPad.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /out:TestPad-Prepare.exe /codepage:65001 tools\testpad\Prepare.cs
           if ($LASTEXITCODE) { throw 'Compile error' }
           1..2 | ForEach-Object {
             $p = Start-Process .\TestPad-Prepare.exe -ArgumentList '--test' -PassThru -Wait
@@ -32,3 +32,20 @@ jobs:
         with:
           name: TestPad-Windows
           path: TestPad-Windows.zip
+  unix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package and test with spaces and Cyrillic in the home path
+        run: |
+          version=$(node -p "require('./a/release.json').version")
+          curl -fsSL "https://github.com/ayeepat/testpad-pocket/releases/download/v$version/TestPad.zip" -o TestPad.zip
+          node tools/testpad/verify.mjs
+          python3 tools/testpad/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TestPad-${{ runner.os }}
+          path: TestPad-*.zip
