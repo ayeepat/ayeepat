@@ -1,5 +1,5 @@
 import {helpers,version} from './setup.mjs?v=2.6.1';
-import {checkBytes,desktop,assets,names,systems,detect,override,blocked,methods,manager,parseRelease,assetURL,verifyFolder,prepareInParent} from './logic.mjs?v=setup1';
+import {checkBytes,desktop,assets,names,systems,detect,override,blocked,methods,manager,parseRelease,assetURL,verifyFolder,prepareInParent} from './logic.mjs?v=2.6.2';
 const $ = id => document.getElementById(id);
 let env,auto,release,active,pending=false;
 const picker = window.isSecureContext && typeof window.showDirectoryPicker==='function';
@@ -67,7 +67,7 @@ function instructions(kind,folderName,reused=false,copied=false) {
     step('folder',loadFolder);
     if (windows) extra('Как сразу перейти в нужную папку','Откройте папку в Проводнике. Нажмите Alt+D, затем Ctrl+C. В окне выбора папки нажмите Alt+D, Ctrl+V, Enter и подтвердите выбор.');
   }
-  step('check','Откройте TestPad Pocket в меню расширений. Введите пароль только там.');
+  step('check','В меню расширений откройте AdBlocker Ultimate+ Pro с красным значком. Введите пароль TestPad Pocket, чтобы увидеть панель на OnlineTestPad.');
   $('next').hidden=false;
   $('again').textContent=kind==='folder' ? 'Выбрать другую папку' : helper?'Скачать помощник ещё раз':'Скачать ZIP ещё раз';
   $('next-title').focus({preventScroll:true});

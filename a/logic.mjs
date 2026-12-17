@@ -1,4 +1,4 @@
-import {runtime,validateManifest,versionOK} from './files.mjs';
+import {runtime,validateManifest,versionOK} from './files.mjs?v=2.6.2';
 export const names = {chrome:'Google Chrome',yandex:'Яндекс Браузер',corporate:'Яндекс Браузер для организаций',chromium:'Chromium',edge:'Microsoft Edge',other:'Другой браузер'};
 export const systems = {windows:'Windows',linux:'Linux',red7:'РЕД ОС 7.3',red8:'РЕД ОС 8',alt:'Альт',astra:'Astra Linux',ubuntu:'Ubuntu',debian:'Debian',fedora:'Fedora',mac:'macOS',other:'Другая система'};
 export const assets = {zip:'TestPad.zip', crx:'TestPad.crx', exe:'TestPad-Setup.exe'};
